@@ -239,13 +239,39 @@ h2.pt{font-size:calc(24px*var(--u));color:#0a4a36;margin:0 0 4px;line-height:1.2
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function unlock(){const n=$('gname').value.trim(),c=$('gcode').value.trim().toUpperCase();
- if(n.length<2){$('gerr').textContent='Please write your name.';return}
- if(c!=='RCS-TEST01'&&!/^RCS-[A-Z0-9]{6}$/.test(c)){$('gerr').textContent='That license code does not look right. Check your claim page.';return}
- sessionStorage.setItem('rcs',n);$('gate').style.display='none';$('app').style.display='block';
+/* ===== LICENSE API — REPLACE PLACEHOLDER BEFORE DEPLOY =====
+   Parent: replace https://script.google.com/macros/s/AKfycbwrpsbl_85IVo-LObO0DkNV54XspNsZV5PYywxTISPnUMrThUlp49VLBP1IZLdGNdnX/exec below with the deployed
+   Google Apps Script web-app URL (ends in /exec), in BOTH this tool
+   and the claim page. Until replaced, only Test / RCS-TEST01 opens
+   the studio (preview mode). Do not sell in preview mode. */
+const LICENSE_API_URL='https://script.google.com/macros/s/AKfycbwrpsbl_85IVo-LObO0DkNV54XspNsZV5PYywxTISPnUMrThUlp49VLBP1IZLdGNdnX/exec';
+function rcsOpenStudio(n){sessionStorage.setItem('rcs',n);$('gate').style.display='none';$('app').style.display='block';
  $('info').innerHTML='<span class="ok">Welcome, '+esc(n)+'.</span> Pick a grade level and cover, then press GENERATE.';}
-if(sessionStorage.getItem('rcs')){document.addEventListener('DOMContentLoaded',()=>{$('gate').style.display='none';$('app').style.display='block';});}
-
+async function rcsVerify(n,c){
+ const ctrl=('AbortController' in window)?new AbortController():null;
+ const timer=ctrl?setTimeout(()=>ctrl.abort(),45000):null;
+ try{const r=await fetch(LICENSE_API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+  body:JSON.stringify({name:n,code:c}),signal:ctrl?ctrl.signal:undefined});
+  return await r.json();}finally{if(timer)clearTimeout(timer);}}
+async function unlock(){const n=$('gname').value.trim(),c=$('gcode').value.trim().toUpperCase();
+ if(n.length<2){$('gerr').textContent='Please write your name.';return}
+ if(!/^RCS-[A-Z0-9]{6}$/.test(c)&&c!=='RCS-TEST01'){$('gerr').textContent='That license code does not look right. Check your claim page.';return}
+ if(LICENSE_API_URL.indexOf('__RCS_')===0){ /* preview mode */
+   if(n.toLowerCase()==='test'&&c==='RCS-TEST01'){rcsOpenStudio(n);return}
+   $('gerr').textContent='License service is being connected. Please contact support: klankhan451@gmail.com';return}
+ $('gerr').style.color='#55665c';$('gerr').textContent='Checking your code — the first check can take up to 30 seconds…';
+ let data=null;
+ try{data=await rcsVerify(n,c);}catch(e){try{data=await rcsVerify(n,c);}catch(e2){}}
+ $('gerr').style.color='';
+ if(data&&data.ok===true){try{localStorage.setItem('rcs_name',n);localStorage.setItem('rcs_code',c);}catch(e){}rcsOpenStudio(n);return}
+ $('gerr').textContent=!data?'Could not verify your code. Check your connection and try again.'
+  :data.error==='invalid_code'?'This code was not found. Please check the code from your purchase.'
+  :data.error==='code_registered_to_another_name'?'This code is already registered to another buyer. If this is your code, please contact support: klankhan451@gmail.com'
+  :'Please enter both your name and your code.';}
+(function(){try{const n=localStorage.getItem('rcs_name'),c=localStorage.getItem('rcs_code');
+ if(n&&c&&LICENSE_API_URL.indexOf('__RCS_')!==0){document.addEventListener('DOMContentLoaded',async()=>{
+   let d=null;try{d=await rcsVerify(n,c);}catch(e){}
+   if(d&&d.ok===true)rcsOpenStudio(n);});}}catch(e){}})();
 const BANDS={A:{label:'Grades 1–2',ages:'Ages 6–8',desc:'Short, simple stories · big words explained · gentle questions',pill:'Grades 1–2 · Ages 6–8'},
 B:{label:'Grades 3–4',ages:'Ages 8–10',desc:'Longer stories · new vocabulary · thinking questions',pill:'Grades 3–4 · Ages 8–10'},
 C:{label:'Grades 5–6',ages:'Ages 10–12',desc:'Rich passages · inference & vocabulary in context',pill:'Grades 5–6 · Ages 10–12'}};
