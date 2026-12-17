@@ -1,0 +1,23 @@
+name: Add Support logos script
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - support.js
+      - .github/workflows/support.yml
+permissions:
+  contents: write
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Append support script tag if missing
+        run: |
+          if grep -q 'support.js?v=1' index.html; then echo already-present; exit 0; fi
+          printf '\n<script src="support.js?v=1"></script>\n' >> index.html
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add index.html
+          git commit -m 'Load real Telegram/Gmail Support logos script'
+          git push
